@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Elemental Explorer — Interactive Periodic Table</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg-0:#05071a; --bg-1:#0a0f2c; --bg-2:#11163d;
+  --text:#e8ecff; --muted:#8d96c4; --border:rgba(255,255,255,0.08);
+  --c-alkali:#ff3355; --c-alkaline:#ff8a1f; --c-transition:#ffd23f;
+  --c-post:#22c7b8; --c-metalloid:#a259ff; --c-nonmetal:#7cff5a;
+  --c-halogen:#22d3ee; --c-noble:#ff4fb8; --c-lanthanide:#5b6dff; --c-actinide:#ff2d72;
+  --c-unknown:#666;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;}
+body{
+  font-family:'Exo 2','Rajdhani',system-ui,sans-serif;
+  background:radial-gradient(ellipse at top,#0c1340 0%,#05071a 60%,#02030d 100%);
+  color:var(--text); min-height:100vh; overflow-x:hidden;
+}
+#starfield{position:fixed;inset:0;z-index:0;pointer-events:none}
+.app{position:relative;z-index:1;max-width:1400px;margin:0 auto;padding:24px 16px 80px}
+header{text-align:center;margin-bottom:18px}
+h1{
+  font-family:'Exo 2',sans-serif;font-weight:800;font-size:clamp(28px,4vw,48px);
+  background:linear-gradient(90deg,#22d3ee,#a259ff,#ff4fb8);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  letter-spacing:1px;text-transform:uppercase;
+}
+.tag{color:var(--muted);font-size:14px;letter-spacing:2px;margin-top:4px}
+
+.controls{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin:18px 0}
+.search{
+  flex:1 1 240px;max-width:340px;position:relative;
+}
+.search input{
+  width:100%;padding:12px 14px 12px 40px;border-radius:12px;
+  background:rgba(255,255,255,0.05);border:1px solid var(--border);color:var(--text);
+  font-family:inherit;font-size:14px;backdrop-filter:blur(10px);outline:none;
+  transition:border .2s,box-shadow .2s;
+}
+.search input:focus{border-color:#22d3ee;box-shadow:0 0 0 3px rgba(34,211,238,.18)}
+.search::before{content:"🔍";position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:14px;opacity:.7}
+
+.btn{
+  border:1px solid var(--border);background:rgba(255,255,255,0.04);
+  color:var(--text);padding:9px 14px;border-radius:10px;cursor:pointer;
+  font-family:inherit;font-size:13px;font-weight:600;letter-spacing:.5px;
+  transition:all .2s;backdrop-filter:blur(8px);
+}
+.btn:hover{transform:translateY(-1px);background:rgba(255,255,255,.09)}
+.btn.active{background:linear-gradient(90deg,#22d3ee,#a259ff);border-color:transparent;color:#fff}
+.btn.ghost{background:transparent}
+
+.cats{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:12px 0 18px}
+.cat-btn{
+  padding:6px 12px;border-radius:999px;font-size:11.5px;font-weight:700;
+  letter-spacing:.6px;text-transform:uppercase;cursor:pointer;
+  border:1.5px solid var(--cc);color:var(--cc);background:transparent;
+  transition:all .2s;font-family:inherit;
+}
+.cat-btn.active,.cat-btn:hover{background:var(--cc);color:#0b0d20;box-shadow:0 0 18px var(--cc)}
+
+.legend{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;margin:6px 0 12px}
+.legend .seg{height:10px;width:160px;border-radius:6px;background:linear-gradient(90deg,#1d4ed8,#22d3ee,#7cff5a,#ffd23f,#ff3355)}
+.legend small{color:var(--muted);font-size:11px}
+
+.table-wrap{overflow-x:auto;padding:6px}
+.ptable{
+  display:grid;grid-template-columns:repeat(18,minmax(56px,1fr));
+  gap:5px;min-width:1080px;margin:0 auto;
+}
+.ptable.lan{margin-top:14px;grid-template-columns:repeat(18,minmax(56px,1fr))}
+.cell{
+  position:relative;aspect-ratio:1/1.05;border-radius:10px;
+  background:rgba(255,255,255,0.04);
+  border:1.5px solid color-mix(in oklab,var(--cc) 40%,transparent);
+  padding:5px 4px;cursor:pointer;overflow:hidden;
+  display:flex;flex-direction:column;justify-content:space-between;
+  backdrop-filter:blur(6px);
+  transition:transform .18s ease,box-shadow .18s ease,opacity .25s ease,filter .25s;
+  opacity:0;animation:cellIn .45s ease forwards;
+}
+@keyframes cellIn{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+.cell::before{
+  content:"";position:absolute;inset:0;border-radius:10px;pointer-events:none;
+  background:linear-gradient(135deg,color-mix(in oklab,var(--cc) 28%,transparent),transparent 60%);
+}
+.cell:hover{transform:scale(1.15);z-index:5;box-shadow:0 0 0 2px var(--cc),0 0 30px color-mix(in oklab,var(--cc) 70%,transparent);animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 2px var(--cc),0 0 22px color-mix(in oklab,var(--cc) 60%,transparent)}50%{box-shadow:0 0 0 2px var(--cc),0 0 40px color-mix(in oklab,var(--cc) 90%,transparent)}}
+.ptable:hover .cell:not(:hover){opacity:.45;filter:saturate(.6)}
+.cell .num{font-size:10.5px;color:var(--muted);font-weight:600}
+.cell .sym{font-size:clamp(16px,2.2vw,22px);font-weight:800;text-align:center;letter-spacing:.5px;line-height:1}
+.cell .name{font-size:9px;text-align:center;color:#cfd6ff;text-transform:uppercase;letter-spacing:.4px;line-height:1}
+.cell .mass{font-size:9px;color:var(--muted);text-align:center}
+.cell .stateIcon{position:absolute;top:4px;right:4px;font-size:10px;opacity:0;transition:opacity .2s}
+body.show-state .cell .stateIcon{opacity:.9}
+.cell.dim{opacity:.18 !important;filter:saturate(.3) blur(.5px)}
+.cell.match{animation:matchPulse 1.2s ease-in-out infinite}
+@keyframes matchPulse{0%,100%{box-shadow:0 0 0 2px #fff,0 0 20px #fff}50%{box-shadow:0 0 0 3px #22d3ee,0 0 50px #22d3ee}}
+
+.cat-alkali{--cc:var(--c-alkali)} .cat-alkaline{--cc:var(--c-alkaline)}
+.cat-transition{--cc:var(--c-transition)} .cat-post{--cc:var(--c-post)}
+.cat-metalloid{--cc:var(--c-metalloid)} .cat-nonmetal{--cc:var(--c-nonmetal)}
+.cat-halogen{--cc:var(--c-halogen)} .cat-noble{--cc:var(--c-noble)}
+.cat-lanthanide{--cc:var(--c-lanthanide)} .cat-actinide{--cc:var(--c-actinide)}
+.cat-unknown{--cc:var(--c-unknown)}
+
+body.heatmap .cell{background:var(--heat,rgba(255,255,255,.04));border-color:rgba(255,255,255,.15)}
+body.heatmap .cell::before{display:none}
+
+/* Flash card */
+.scrim{position:fixed;inset:0;background:rgba(2,3,15,.7);backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:opacity .25s;z-index:50}
+.scrim.open{opacity:1;pointer-events:auto}
+.card{
+  position:fixed;top:0;right:0;height:100vh;width:min(460px,100%);
+  background:linear-gradient(160deg,#0c1140 0%,#05071a 100%);
+  border-left:1px solid var(--border);z-index:60;
+  transform:translateX(110%);transition:transform .45s cubic-bezier(.34,1.56,.64,1);
+  overflow-y:auto;padding:0;
+}
+.card.open{transform:translateX(0)}
+@media(max-width:640px){
+  .card{top:50%;right:50%;transform:translate(50%,calc(-50% + 40px));height:90vh;width:92%;border-radius:16px;border:1px solid var(--border);opacity:0;transition:opacity .3s,transform .45s cubic-bezier(.34,1.56,.64,1)}
+  .card.open{transform:translate(50%,-50%);opacity:1}
+}
+.card-head{
+  position:relative;padding:24px;background:linear-gradient(135deg,var(--cc) 0%,color-mix(in oklab,var(--cc) 30%,#0b0d20) 100%);
+  border-bottom:1px solid var(--border);
+}
+.card-head .big{display:flex;align-items:center;gap:14px}
+.card-head .symbol{font-size:64px;font-weight:800;line-height:1;color:#fff;text-shadow:0 4px 20px rgba(0,0,0,.5)}
+.card-head .num{font-size:14px;color:rgba(255,255,255,.85);font-weight:600}
+.card-head .nm{font-size:24px;font-weight:700;color:#fff;margin-top:2px}
+.badge{display:inline-block;margin-top:8px;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.3);color:#fff;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase}
+.head-emoji{position:absolute;top:18px;right:54px;font-size:34px;filter:drop-shadow(0 2px 6px rgba(0,0,0,.4))}
+.fav{position:absolute;top:18px;right:18px;background:rgba(0,0,0,.3);border:none;color:#fff;width:30px;height:30px;border-radius:50%;cursor:pointer;font-size:16px}
+.fav.on{color:#ffd23f;text-shadow:0 0 8px #ffd23f}
+.close{position:absolute;top:18px;right:18px;background:rgba(0,0,0,.3);border:none;color:#fff;width:30px;height:30px;border-radius:50%;cursor:pointer;font-size:18px;line-height:1}
+.card-head .close{top:auto;bottom:14px;right:14px}
+
+.card-body{padding:18px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fact{background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:10px;padding:10px}
+.fact .l{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.fact .v{font-size:14px;font-weight:600;margin-top:2px}
+.section{margin-top:16px}
+.section h3{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px}
+.uses li{margin-left:16px;font-size:13.5px;line-height:1.5;color:#dde2ff}
+.dyk{padding:14px;border-radius:12px;background:linear-gradient(135deg,rgba(162,89,255,.18),rgba(34,211,238,.12));border:1px solid rgba(162,89,255,.3);font-size:13.5px;line-height:1.55}
+.dyk strong{color:#22d3ee}
+.ks3{display:inline-block;margin-top:10px;padding:6px 12px;border-radius:8px;background:rgba(124,255,90,.12);border:1px solid rgba(124,255,90,.3);font-size:12px;color:#7cff5a;font-weight:600}
+
+/* Quiz */
+.quiz-bar{display:none;align-items:center;gap:10px;justify-content:center;margin:8px 0;flex-wrap:wrap}
+body.quiz .quiz-bar{display:flex}
+.tally{font-weight:700;color:var(--muted);font-size:13px}
+.tally span{color:#7cff5a;margin:0 4px}
+.tally span.x{color:#ff3355}
+.hide-id .symbol,.hide-id .nm,.hide-id .num{filter:blur(14px);user-select:none;transition:filter .5s}
+.hide-id.revealed .symbol,.hide-id.revealed .nm,.hide-id.revealed .num{filter:blur(0);animation:flip .6s}
+@keyframes flip{0%{transform:rotateY(90deg)}100%{transform:rotateY(0)}}
+
+/* electron diagram */
+.shell-wrap{display:flex;justify-content:center;margin:6px 0 4px}
+.shells{width:200px;height:200px}
+.shells circle.orbit{fill:none;stroke:rgba(255,255,255,.18);stroke-width:1}
+.shells circle.nucleus{fill:var(--cc);filter:drop-shadow(0 0 8px var(--cc))}
+.shells circle.electron{fill:#22d3ee;filter:drop-shadow(0 0 4px #22d3ee)}
+.shells g.shell{transform-origin:100px 100px;animation:spin var(--d,8s) linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+footer{text-align:center;color:var(--muted);font-size:12px;margin-top:30px}
+</style>
+</head>
+<body>
+<canvas id="starfield"></canvas>
+<div class="app">
+  <header>
+    <h1>⚛️ Elemental Explorer</h1>
+    <div class="tag">An Interactive Periodic Table for KS3 Scientists</div>
+  </header>
+
+  <div class="controls">
+    <div class="search"><input id="search" type="text" placeholder="Search by name, symbol, or number…"></div>
+    <button class="btn" data-state="solid">🧊 Solid</button>
+    <button class="btn" data-state="liquid">💧 Liquid</button>
+    <button class="btn" data-state="gas">💨 Gas</button>
+    <button class="btn" id="heatBtn">🔥 Heatmap</button>
+    <select id="heatProp" class="btn" style="display:none">
+      <option value="atomicMass">Atomic Mass</option>
+      <option value="electronegativity">Electronegativity</option>
+    </select>
+    <button class="btn" id="quizBtn">🎯 Quiz Me</button>
+    <button class="btn" id="favBtn">⭐ My Elements</button>
+    <button class="btn ghost" id="resetBtn">↺ Reset</button>
+  </div>
+
+  <div class="cats" id="cats"></div>
+
+  <div class="quiz-bar">
+    <button class="btn" id="qReveal">Reveal</button>
+    <button class="btn" id="qNext">Next ➡️</button>
+    <button class="btn" id="qYes">✅ Got it</button>
+    <button class="btn" id="qNo">❌ Missed</button>
+    <span class="tally">Score: <span id="qRight">0</span>/<span id="qTotal">0</span> <span class="x">✗ <span id="qWrong">0</span></span></span>
+    <button class="btn ghost" id="qExit">Exit Quiz</button>
+  </div>
+
+  <div class="table-wrap">
+    <div class="ptable" id="main"></div>
+    <div class="ptable lan" id="lan"></div>
+  </div>
+
+  <div id="legendWrap" style="display:none">
+    <div class="legend"><small>Low</small><div class="seg"></div><small>High</small></div>
+  </div>
+
+  <footer>Hover an element. Click for the flashcard. Press <kbd>ESC</kbd> to close.</footer>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="card" id="card" aria-hidden="true"></aside>
+
+<script>
+const ELEMENTS = [{"atomicNumber": 1, "symbol": "H", "name": "Hydrogen", "atomicMass": 1.008, "category": "nonmetal", "group": 1, "period": 1, "state": "gas", "meltingPoint": -259.16, "boilingPoint": -252.87, "discoveredBy": "Henry Cavendish", "yearDiscovered": 1766, "electronConfiguration": "1", "electronegativity": 2.2, "emoji": "🚀", "uses": ["Rocket fuel", "Making ammonia", "Fuel cells"], "didYouKnow": "Hydrogen makes up about 75% of all the matter in the universe!", "ks3Tag": "⚗️ Year 8 Chemistry"}, {"atomicNumber": 2, "symbol": "He", "name": "Helium", "atomicMass": 4.0026, "category": "noble", "group": 18, "period": 1, "state": "gas", "meltingPoint": -272.2, "boilingPoint": -268.93, "discoveredBy": "Pierre Janssen", "yearDiscovered": 1868, "electronConfiguration": "2", "electronegativity": null, "emoji": "🎈", "uses": ["Filling balloons", "Cooling MRI machines", "Deep-sea diving gas"], "didYouKnow": "Helium makes your voice squeaky because sound travels three times faster through it than air!", "ks3Tag": "🧪 Common Lab Element"}, {"atomicNumber": 3, "symbol": "Li", "name": "Lithium", "atomicMass": 6.94, "category": "alkali", "group": 1, "period": 2, "state": "solid", "meltingPoint": 180.5, "boilingPoint": 1342, "discoveredBy": "Johan August Arfwedson", "yearDiscovered": 1817, "electronConfiguration": "2,1", "electronegativity": 0.98, "emoji": "🔋", "uses": ["Phone batteries", "Laptop batteries", "Mood-stabilising medicine"], "didYouKnow": "Lithium is so light it floats on water — but it also reacts with it!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 4, "symbol": "Be", "name": "Beryllium", "atomicMass": 9.0122, "category": "alkaline", "group": 2, "period": 2, "state": "solid", "meltingPoint": 1287, "boilingPoint": 2469, "discoveredBy": "Louis Vauquelin", "yearDiscovered": 1798, "electronConfiguration": "2,2", "electronegativity": 1.57, "emoji": "💎", "uses": ["Aerospace alloys", "X-ray windows", "Spacecraft parts"], "didYouKnow": "Beryllium is one of the lightest metals but is stiffer than steel!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 5, "symbol": "B", "name": "Boron", "atomicMass": 10.81, "category": "metalloid", "group": 13, "period": 2, "state": "solid", "meltingPoint": 2076, "boilingPoint": 3927, "discoveredBy": "Joseph Louis Gay-Lussac", "yearDiscovered": 1808, "electronConfiguration": "2,3", "electronegativity": 2.04, "emoji": "🧼", "uses": ["Detergents (borax)", "Heat-resistant glass", "Eye drops"], "didYouKnow": "Boron is essential for plants — without it, crops can't grow properly!", "ks3Tag": "⚗️ Year 8 Chemistry"}, {"atomicNumber": 6, "symbol": "C", "name": "Carbon", "atomicMass": 12.011, "category": "nonmetal", "group": 14, "period": 2, "state": "solid", "meltingPoint": 3550, "boilingPoint": 4827, "discoveredBy": "Ancient", "yearDiscovered": -3750, "electronConfiguration": "2,4", "electronegativity": 2.55, "emoji": "💎", "uses": ["Diamonds and graphite", "All living things", "Steel-making"], "didYouKnow": "Every living thing on Earth is built around carbon — and diamonds and pencil lead are both pure carbon!", "ks3Tag": "⚗️ Year 8 Chemistry"}, {"atomicNumber": 7, "symbol": "N", "name": "Nitrogen", "atomicMass": 14.007, "category": "nonmetal", "group": 15, "period": 2, "state": "gas", "meltingPoint": -210, "boilingPoint": -195.79, "discoveredBy": "Daniel Rutherford", "yearDiscovered": 1772, "electronConfiguration": "2,5", "electronegativity": 3.04, "emoji": "💨", "uses": ["78% of the air you breathe", "Fertilisers", "Food packaging"], "didYouKnow": "Liquid nitrogen is so cold (-196°C) it can freeze a flower so it shatters like glass!", "ks3Tag": "🧪 Common Lab Element"}, {"atomicNumber": 8, "symbol": "O", "name": "Oxygen", "atomicMass": 15.999, "category": "nonmetal", "group": 16, "period": 2, "state": "gas", "meltingPoint": -218.79, "boilingPoint": -182.95, "discoveredBy": "Carl Wilhelm Scheele", "yearDiscovered": 1771, "electronConfiguration": "2,6", "electronegativity": 3.44, "emoji": "🫁", "uses": ["Breathing", "Burning fuel", "Steel manufacture"], "didYouKnow": "Without oxygen there'd be no fire — and no you! Your body is about 65% oxygen by mass.", "ks3Tag": "⚗️ Year 8 Chemistry"}, {"atomicNumber": 9, "symbol": "F", "name": "Fluorine", "atomicMass": 18.998, "category": "halogen", "group": 17, "period": 2, "state": "gas", "meltingPoint": -219.67, "boilingPoint": -188.11, "discoveredBy": "Henri Moissan", "yearDiscovered": 1886, "electronConfiguration": "2,7", "electronegativity": 3.98, "emoji": "🦷", "uses": ["Toothpaste", "Non-stick pans (Teflon)", "Refrigerants"], "didYouKnow": "Fluorine is the most reactive element of all — it can even set water on fire!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 10, "symbol": "Ne", "name": "Neon", "atomicMass": 20.18, "category": "noble", "group": 18, "period": 2, "state": "gas", "meltingPoint": -248.59, "boilingPoint": -246.05, "discoveredBy": "William Ramsay", "yearDiscovered": 1898, "electronConfiguration": "2,8", "electronegativity": null, "emoji": "💡", "uses": ["Bright neon signs", "Lasers", "High-voltage indicators"], "didYouKnow": "Neon signs only glow orange-red — other colours come from different noble gases!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 11, "symbol": "Na", "name": "Sodium", "atomicMass": 22.99, "category": "alkali", "group": 1, "period": 3, "state": "solid", "meltingPoint": 97.79, "boilingPoint": 883, "discoveredBy": "Humphry Davy", "yearDiscovered": 1807, "electronConfiguration": "2,8,1", "electronegativity": 0.93, "emoji": "🧂", "uses": ["Table salt (with chlorine)", "Street lamps", "Soap"], "didYouKnow": "Drop sodium in water and it explodes! That's why it's stored under oil.", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 12, "symbol": "Mg", "name": "Magnesium", "atomicMass": 24.305, "category": "alkaline", "group": 2, "period": 3, "state": "solid", "meltingPoint": 650, "boilingPoint": 1090, "discoveredBy": "Joseph Black", "yearDiscovered": 1755, "electronConfiguration": "2,8,2", "electronegativity": 1.31, "emoji": "🎆", "uses": ["Fireworks", "Lightweight alloys", "Health supplements"], "didYouKnow": "Magnesium burns with a blinding white light — old camera flashes used it!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 13, "symbol": "Al", "name": "Aluminium", "atomicMass": 26.982, "category": "post", "group": 13, "period": 3, "state": "solid", "meltingPoint": 660.32, "boilingPoint": 2519, "discoveredBy": "Hans Christian Ørsted", "yearDiscovered": 1825, "electronConfiguration": "2,8,3", "electronegativity": 1.61, "emoji": "🥫", "uses": ["Drink cans", "Aircraft bodies", "Kitchen foil"], "didYouKnow": "Aluminium was once more valuable than gold — Napoleon served his best guests on aluminium plates!", "ks3Tag": "⚗️ Year 8 Chemistry"}, {"atomicNumber": 14, "symbol": "Si", "name": "Silicon", "atomicMass": 28.085, "category": "metalloid", "group": 14, "period": 3, "state": "solid", "meltingPoint": 1414, "boilingPoint": 3265, "discoveredBy": "Jöns Jakob Berzelius", "yearDiscovered": 1824, "electronConfiguration": "2,8,4", "electronegativity": 1.9, "emoji": "💻", "uses": ["Computer chips", "Glass", "Solar panels"], "didYouKnow": "Almost every computer on Earth runs on silicon chips — that's why it's called Silicon Valley!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 15, "symbol": "P", "name": "Phosphorus", "atomicMass": 30.974, "category": "nonmetal", "group": 15, "period": 3, "state": "solid", "meltingPoint": 44.15, "boilingPoint": 280.5, "discoveredBy": "Hennig Brand", "yearDiscovered": 1669, "electronConfiguration": "2,8,5", "electronegativity": 2.19, "emoji": "🔥", "uses": ["Matches", "Fertilisers", "DNA in your body"], "didYouKnow": "Phosphorus glows in the dark — it was discovered by a guy boiling his own urine!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 16, "symbol": "S", "name": "Sulfur", "atomicMass": 32.06, "category": "nonmetal", "group": 16, "period": 3, "state": "solid", "meltingPoint": 115.21, "boilingPoint": 444.61, "discoveredBy": "Ancient", "yearDiscovered": -2000, "electronConfiguration": "2,8,6", "electronegativity": 2.58, "emoji": "🥚", "uses": ["Gunpowder", "Vulcanising rubber", "Sulfuric acid"], "didYouKnow": "Sulfur smells like rotten eggs — and so do its compounds, like the gas you smell from a struck match!", "ks3Tag": "🧪 Common Lab Element"}, {"atomicNumber": 17, "symbol": "Cl", "name": "Chlorine", "atomicMass": 35.45, "category": "halogen", "group": 17, "period": 3, "state": "gas", "meltingPoint": -101.5, "boilingPoint": -34.04, "discoveredBy": "Carl Wilhelm Scheele", "yearDiscovered": 1774, "electronConfiguration": "2,8,7", "electronegativity": 3.16, "emoji": "🏊", "uses": ["Swimming pool sanitiser", "Bleach", "PVC plastic"], "didYouKnow": "Chlorine was used as a poison gas in WW1 — but in tiny amounts it keeps swimming pools safe!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 18, "symbol": "Ar", "name": "Argon", "atomicMass": 39.948, "category": "noble", "group": 18, "period": 3, "state": "gas", "meltingPoint": -189.34, "boilingPoint": -185.85, "discoveredBy": "Lord Rayleigh", "yearDiscovered": 1894, "electronConfiguration": "2,8,8", "electronegativity": null, "emoji": "🔆", "uses": ["Filling light bulbs", "Welding shield gas", "Preserving documents"], "didYouKnow": "Argon makes up nearly 1% of the air — more than CO₂!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 19, "symbol": "K", "name": "Potassium", "atomicMass": 39.098, "category": "alkali", "group": 1, "period": 4, "state": "solid", "meltingPoint": 63.5, "boilingPoint": 759, "discoveredBy": "Humphry Davy", "yearDiscovered": 1807, "electronConfiguration": "2,8,8,1", "electronegativity": 0.82, "emoji": "🍌", "uses": ["Fertilisers", "Bananas (a tiny bit!)", "Soap-making"], "didYouKnow": "Potassium reacts with water more violently than sodium — bursting into lilac flames!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 20, "symbol": "Ca", "name": "Calcium", "atomicMass": 40.078, "category": "alkaline", "group": 2, "period": 4, "state": "solid", "meltingPoint": 842, "boilingPoint": 1484, "discoveredBy": "Humphry Davy", "yearDiscovered": 1808, "electronConfiguration": "2,8,8,2", "electronegativity": 1.0, "emoji": "🦴", "uses": ["Bones and teeth", "Cement", "Chalk"], "didYouKnow": "Your skeleton holds about 1 kg of calcium — that's the same as a bag of sugar!", "ks3Tag": "⚗️ Year 8 Chemistry"}, {"atomicNumber": 21, "symbol": "Sc", "name": "Scandium", "atomicMass": 44.956, "category": "transition", "group": 3, "period": 4, "state": "solid", "meltingPoint": 1541, "boilingPoint": 2836, "discoveredBy": "Lars Fredrik Nilson", "yearDiscovered": 1879, "electronConfiguration": "2,8,9,2", "electronegativity": 1.36, "emoji": "🚲", "uses": ["Bike frames", "Aerospace alloys", "Stadium lights"], "didYouKnow": "Scandium is rarer than gold — top mountain bikes use it for super-light frames!", "ks3Tag": "⚗️ Year 8 Chemistry"}, {"atomicNumber": 22, "symbol": "Ti", "name": "Titanium", "atomicMass": 47.867, "category": "transition", "group": 4, "period": 4, "state": "solid", "meltingPoint": 1668, "boilingPoint": 3287, "discoveredBy": "William Gregor", "yearDiscovered": 1791, "electronConfiguration": "2,8,10,2", "electronegativity": 1.54, "emoji": "✈️", "uses": ["Jet engines", "Hip replacements", "Spacecraft"], "didYouKnow": "Titanium is as strong as steel but 45% lighter — perfect for jets and bones!", "ks3Tag": "⚗️ Year 8 Chemistry"}, {"atomicNumber": 23, "symbol": "V", "name": "Vanadium", "atomicMass": 50.942, "category": "transition", "group": 5, "period": 4, "state": "solid", "meltingPoint": 1910, "boilingPoint": 3407, "discoveredBy": "Andrés Manuel del Río", "yearDiscovered": 1801, "electronConfiguration": "2,8,11,2", "electronegativity": 1.63, "emoji": "🔧", "uses": ["Tool steel", "Springs", "Rust-proof coatings"], "didYouKnow": "Vanadium-steel was used in the Ford Model T — making it light AND tough!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 24, "symbol": "Cr", "name": "Chromium", "atomicMass": 51.996, "category": "transition", "group": 6, "period": 4, "state": "solid", "meltingPoint": 1907, "boilingPoint": 2671, "discoveredBy": "Louis Vauquelin", "yearDiscovered": 1797, "electronConfiguration": "2,8,13,1", "electronegativity": 1.66, "emoji": "✨", "uses": ["Shiny chrome plating", "Stainless steel", "Green/red gemstone colour"], "didYouKnow": "That mirror-shine on motorbikes? Pure chromium — it's almost impossible to scratch.", "ks3Tag": "⚗️ Year 8 Chemistry"}, {"atomicNumber": 25, "symbol": "Mn", "name": "Manganese", "atomicMass": 54.938, "category": "transition", "group": 7, "period": 4, "state": "solid", "meltingPoint": 1246, "boilingPoint": 2061, "discoveredBy": "Johan Gottlieb Gahn", "yearDiscovered": 1774, "electronConfiguration": "2,8,13,2", "electronegativity": 1.55, "emoji": "🪫", "uses": ["Batteries", "Strong steel", "Pink glass"], "didYouKnow": "Without manganese, steel shatters like glass. With it, it bends — and saves lives.", "ks3Tag": "⚗️ Year 8 Chemistry"}, {"atomicNumber": 26, "symbol": "Fe", "name": "Iron", "atomicMass": 55.845, "category": "transition", "group": 8, "period": 4, "state": "solid", "meltingPoint": 1538, "boilingPoint": 2861, "discoveredBy": "Ancient", "yearDiscovered": -5000, "electronConfiguration": "2,8,14,2", "electronegativity": 1.83, "emoji": "🧲", "uses": ["Steel for buildings", "Cars and bridges", "Your blood (haemoglobin)"], "didYouKnow": "The Earth's core is mostly iron — and so is your blood, which is why it's red!", "ks3Tag": "⚗️ Year 8 Chemistry"}, {"atomicNumber": 27, "symbol": "Co", "name": "Cobalt", "atomicMass": 58.933, "category": "transition", "group": 9, "period": 4, "state": "solid", "meltingPoint": 1495, "boilingPoint": 2927, "discoveredBy": "Georg Brandt", "yearDiscovered": 1735, "electronConfiguration": "2,8,15,2", "electronegativity": 1.88, "emoji": "💙", "uses": ["Blue paint and glass", "Phone batteries", "Strong magnets"], "didYouKnow": "Cobalt blue has coloured pottery for over 2,000 years — and now powers your phone!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 28, "symbol": "Ni", "name": "Nickel", "atomicMass": 58.693, "category": "transition", "group": 10, "period": 4, "state": "solid", "meltingPoint": 1455, "boilingPoint": 2913, "discoveredBy": "Axel Fredrik Cronstedt", "yearDiscovered": 1751, "electronConfiguration": "2,8,16,2", "electronegativity": 1.91, "emoji": "🪙", "uses": ["Coins", "Stainless steel", "Rechargeable batteries"], "didYouKnow": "The 5p coin in your pocket is mostly nickel — but the 1p is just copper-plated steel!", "ks3Tag": "⚗️ Year 8 Chemistry"}, {"atomicNumber": 29, "symbol": "Cu", "name": "Copper", "atomicMass": 63.546, "category": "transition", "group": 11, "period": 4, "state": "solid", "meltingPoint": 1084.62, "boilingPoint": 2562, "discoveredBy": "Ancient", "yearDiscovered": -9000, "electronConfiguration": "2,8,18,1", "electronegativity": 1.9, "emoji": "🔌", "uses": ["Electrical wiring", "Plumbing pipes", "Bronze and brass"], "didYouKnow": "Copper kills 99.9% of bacteria on contact — hospitals use it on door handles!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 30, "symbol": "Zn", "name": "Zinc", "atomicMass": 65.38, "category": "transition", "group": 12, "period": 4, "state": "solid", "meltingPoint": 419.53, "boilingPoint": 907, "discoveredBy": "Andreas Marggraf", "yearDiscovered": 1746, "electronConfiguration": "2,8,18,2", "electronegativity": 1.65, "emoji": "🧴", "uses": ["Galvanising steel", "Sun cream", "Brass"], "didYouKnow": "Zinc protects iron from rusting — that white coating on metal posts is zinc!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 31, "symbol": "Ga", "name": "Gallium", "atomicMass": 69.723, "category": "post", "group": 13, "period": 4, "state": "solid", "meltingPoint": 29.76, "boilingPoint": 2204, "discoveredBy": "Paul Émile Lecoq", "yearDiscovered": 1875, "electronConfiguration": "2,8,18,3", "electronegativity": 1.81, "emoji": "🫳", "uses": ["LEDs", "Smartphone chips", "Solar panels"], "didYouKnow": "Gallium melts in the palm of your hand — its melting point is just 30°C!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 32, "symbol": "Ge", "name": "Germanium", "atomicMass": 72.63, "category": "metalloid", "group": 14, "period": 4, "state": "solid", "meltingPoint": 938.25, "boilingPoint": 2833, "discoveredBy": "Clemens Winkler", "yearDiscovered": 1886, "electronConfiguration": "2,8,18,4", "electronegativity": 2.01, "emoji": "📡", "uses": ["Fibre-optic cables", "Infrared lenses", "Old transistors"], "didYouKnow": "Germanium powered the world's first transistors — before silicon took over.", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 33, "symbol": "As", "name": "Arsenic", "atomicMass": 74.922, "category": "metalloid", "group": 15, "period": 4, "state": "solid", "meltingPoint": 817, "boilingPoint": 614, "discoveredBy": "Albertus Magnus", "yearDiscovered": 1250, "electronConfiguration": "2,8,18,5", "electronegativity": 2.18, "emoji": "☠️", "uses": ["Wood preservatives", "Some pesticides", "Semiconductors"], "didYouKnow": "Arsenic was once called 'inheritance powder' — it's a famously deadly poison.", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 34, "symbol": "Se", "name": "Selenium", "atomicMass": 78.971, "category": "nonmetal", "group": 16, "period": 4, "state": "solid", "meltingPoint": 221, "boilingPoint": 685, "discoveredBy": "Jöns Jakob Berzelius", "yearDiscovered": 1817, "electronConfiguration": "2,8,18,6", "electronegativity": 2.55, "emoji": "📷", "uses": ["Photocopiers", "Anti-dandruff shampoo", "Solar cells"], "didYouKnow": "Selenium conducts electricity better in light than in dark — it 'sees'!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 35, "symbol": "Br", "name": "Bromine", "atomicMass": 79.904, "category": "halogen", "group": 17, "period": 4, "state": "liquid", "meltingPoint": -7.2, "boilingPoint": 58.8, "discoveredBy": "Antoine Jérôme Balard", "yearDiscovered": 1826, "electronConfiguration": "2,8,18,7", "electronegativity": 2.96, "emoji": "🟥", "uses": ["Photographic film", "Flame retardants", "Some medicines"], "didYouKnow": "Bromine is one of only two elements that's liquid at room temperature — and it stinks!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 36, "symbol": "Kr", "name": "Krypton", "atomicMass": 83.798, "category": "noble", "group": 18, "period": 4, "state": "gas", "meltingPoint": -157.37, "boilingPoint": -153.42, "discoveredBy": "William Ramsay", "yearDiscovered": 1898, "electronConfiguration": "2,8,18,8", "electronegativity": 3.0, "emoji": "🦸", "uses": ["Bright camera flashes", "High-power lasers", "Energy-saving windows"], "didYouKnow": "No, Superman isn't from this Krypton — but it does power some very bright spotlights!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 37, "symbol": "Rb", "name": "Rubidium", "atomicMass": 85.468, "category": "alkali", "group": 1, "period": 5, "state": "solid", "meltingPoint": 39.31, "boilingPoint": 688, "discoveredBy": "Robert Bunsen", "yearDiscovered": 1861, "electronConfiguration": "2,8,18,8,1", "electronegativity": 0.82, "emoji": "🕰️", "uses": ["Atomic clocks", "Vacuum tubes", "Specialist glass"], "didYouKnow": "Rubidium ignites in air — even before it touches water!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 38, "symbol": "Sr", "name": "Strontium", "atomicMass": 87.62, "category": "alkaline", "group": 2, "period": 5, "state": "solid", "meltingPoint": 777, "boilingPoint": 1382, "discoveredBy": "Adair Crawford", "yearDiscovered": 1790, "electronConfiguration": "2,8,18,8,2", "electronegativity": 0.95, "emoji": "🎆", "uses": ["Red fireworks", "Old TV screens", "Glow-in-the-dark paint"], "didYouKnow": "Strontium gives fireworks their bright red colour!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 39, "symbol": "Y", "name": "Yttrium", "atomicMass": 88.906, "category": "transition", "group": 3, "period": 5, "state": "solid", "meltingPoint": 1526, "boilingPoint": 3336, "discoveredBy": "Johan Gadolin", "yearDiscovered": 1794, "electronConfiguration": "2,8,18,9,2", "electronegativity": 1.22, "emoji": "📺", "uses": ["Old TV red phosphors", "LEDs", "Superconductors"], "didYouKnow": "The red glow on old TVs came from yttrium compounds!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 40, "symbol": "Zr", "name": "Zirconium", "atomicMass": 91.224, "category": "transition", "group": 4, "period": 5, "state": "solid", "meltingPoint": 1855, "boilingPoint": 4409, "discoveredBy": "Martin Heinrich Klaproth", "yearDiscovered": 1789, "electronConfiguration": "2,8,18,10,2", "electronegativity": 1.33, "emoji": "💍", "uses": ["Fake diamonds (cubic zirconia)", "Nuclear reactors", "Surgical tools"], "didYouKnow": "Cubic zirconia sparkles like a diamond — but costs almost nothing!", "ks3Tag": "🧪 Common Lab Element"}, {"atomicNumber": 41, "symbol": "Nb", "name": "Niobium", "atomicMass": 92.906, "category": "transition", "group": 5, "period": 5, "state": "solid", "meltingPoint": 2477, "boilingPoint": 4744, "discoveredBy": "Charles Hatchett", "yearDiscovered": 1801, "electronConfiguration": "2,8,18,12,1", "electronegativity": 1.6, "emoji": "🧲", "uses": ["Superconducting magnets", "Jet engines", "Coloured jewellery"], "didYouKnow": "MRI scanners use niobium magnets a million times stronger than fridge magnets!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 42, "symbol": "Mo", "name": "Molybdenum", "atomicMass": 95.95, "category": "transition", "group": 6, "period": 5, "state": "solid", "meltingPoint": 2623, "boilingPoint": 4639, "discoveredBy": "Carl Wilhelm Scheele", "yearDiscovered": 1778, "electronConfiguration": "2,8,18,13,1", "electronegativity": 2.16, "emoji": "🛠️", "uses": ["Tough steel", "Engine parts", "Lubricants"], "didYouKnow": "Molybdenum doesn't melt until over 2,600°C — even hotter than lava!", "ks3Tag": "⚗️ Year 8 Chemistry"}, {"atomicNumber": 43, "symbol": "Tc", "name": "Technetium", "atomicMass": 98, "category": "transition", "group": 7, "period": 5, "state": "solid", "meltingPoint": 2157, "boilingPoint": 4265, "discoveredBy": "Carlo Perrier", "yearDiscovered": 1937, "electronConfiguration": "2,8,18,13,2", "electronegativity": 1.9, "emoji": "☢️", "uses": ["Medical scans", "Tracer studies", "Research"], "didYouKnow": "Technetium was the first element ever made by humans — its name means 'artificial'!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 44, "symbol": "Ru", "name": "Ruthenium", "atomicMass": 101.07, "category": "transition", "group": 8, "period": 5, "state": "solid", "meltingPoint": 2334, "boilingPoint": 4150, "discoveredBy": "Karl Ernst Claus", "yearDiscovered": 1844, "electronConfiguration": "2,8,18,15,1", "electronegativity": 2.2, "emoji": "💾", "uses": ["Hard disk drives", "Solar cells", "Jewellery alloys"], "didYouKnow": "A thin layer of ruthenium on hard drives lets them store more data — called 'pixie dust'!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 45, "symbol": "Rh", "name": "Rhodium", "atomicMass": 102.91, "category": "transition", "group": 9, "period": 5, "state": "solid", "meltingPoint": 1964, "boilingPoint": 3695, "discoveredBy": "William Hyde Wollaston", "yearDiscovered": 1803, "electronConfiguration": "2,8,18,16,1", "electronegativity": 2.28, "emoji": "🚗", "uses": ["Catalytic converters", "Mirror coatings", "Jewellery plating"], "didYouKnow": "Rhodium is the most expensive precious metal — worth more than gold or platinum!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 46, "symbol": "Pd", "name": "Palladium", "atomicMass": 106.42, "category": "transition", "group": 10, "period": 5, "state": "solid", "meltingPoint": 1554.9, "boilingPoint": 2963, "discoveredBy": "William Hyde Wollaston", "yearDiscovered": 1803, "electronConfiguration": "2,8,18,18", "electronegativity": 2.2, "emoji": "🚙", "uses": ["Catalytic converters", "Electronics", "White gold jewellery"], "didYouKnow": "Palladium can absorb 900 times its volume in hydrogen gas — like a metal sponge!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 47, "symbol": "Ag", "name": "Silver", "atomicMass": 107.87, "category": "transition", "group": 11, "period": 5, "state": "solid", "meltingPoint": 961.78, "boilingPoint": 2162, "discoveredBy": "Ancient", "yearDiscovered": -3000, "electronConfiguration": "2,8,18,18,1", "electronegativity": 1.93, "emoji": "🥈", "uses": ["Jewellery", "Mirrors", "Antibacterial coatings"], "didYouKnow": "Silver is the best electrical conductor of any element — even better than copper!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 48, "symbol": "Cd", "name": "Cadmium", "atomicMass": 112.41, "category": "transition", "group": 12, "period": 5, "state": "solid", "meltingPoint": 321.07, "boilingPoint": 767, "discoveredBy": "Friedrich Stromeyer", "yearDiscovered": 1817, "electronConfiguration": "2,8,18,18,2", "electronegativity": 1.69, "emoji": "🎨", "uses": ["Yellow paint pigment", "Batteries", "Solar panels"], "didYouKnow": "Cadmium yellow paint is famous in art — but it's also toxic!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 49, "symbol": "In", "name": "Indium", "atomicMass": 114.82, "category": "post", "group": 13, "period": 5, "state": "solid", "meltingPoint": 156.6, "boilingPoint": 2072, "discoveredBy": "Ferdinand Reich", "yearDiscovered": 1863, "electronConfiguration": "2,8,18,18,3", "electronegativity": 1.78, "emoji": "📱", "uses": ["Touchscreens", "LCD displays", "Solar cells"], "didYouKnow": "Every smartphone touchscreen uses indium — without it, no swiping!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 50, "symbol": "Sn", "name": "Tin", "atomicMass": 118.71, "category": "post", "group": 14, "period": 5, "state": "solid", "meltingPoint": 231.93, "boilingPoint": 2602, "discoveredBy": "Ancient", "yearDiscovered": -3500, "electronConfiguration": "2,8,18,18,4", "electronegativity": 1.96, "emoji": "🥫", "uses": ["Tin cans (coating)", "Solder", "Bronze (with copper)"], "didYouKnow": "Bend a piece of pure tin and it 'cries' — a real crackling sound called the tin cry!", "ks3Tag": "⚗️ Year 8 Chemistry"}, {"atomicNumber": 51, "symbol": "Sb", "name": "Antimony", "atomicMass": 121.76, "category": "metalloid", "group": 15, "period": 5, "state": "solid", "meltingPoint": 630.63, "boilingPoint": 1587, "discoveredBy": "Ancient", "yearDiscovered": -3000, "electronConfiguration": "2,8,18,18,5", "electronegativity": 2.05, "emoji": "🧯", "uses": ["Flame retardants", "Lead alloys", "Old eye makeup"], "didYouKnow": "Ancient Egyptians used antimony as eyeliner — kohl!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 52, "symbol": "Te", "name": "Tellurium", "atomicMass": 127.6, "category": "metalloid", "group": 16, "period": 5, "state": "solid", "meltingPoint": 449.51, "boilingPoint": 988, "discoveredBy": "Franz-Joseph Müller", "yearDiscovered": 1782, "electronConfiguration": "2,8,18,18,6", "electronegativity": 2.1, "emoji": "💿", "uses": ["Rewritable DVDs", "Solar panels", "Steel alloys"], "didYouKnow": "Eat a tiny bit of tellurium and you'll smell of garlic for weeks!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 53, "symbol": "I", "name": "Iodine", "atomicMass": 126.9, "category": "halogen", "group": 17, "period": 5, "state": "solid", "meltingPoint": 113.7, "boilingPoint": 184.3, "discoveredBy": "Bernard Courtois", "yearDiscovered": 1811, "electronConfiguration": "2,8,18,18,7", "electronegativity": 2.66, "emoji": "🩹", "uses": ["Antiseptic", "Thyroid medicine", "Photographic film"], "didYouKnow": "Heat solid iodine and it turns straight into a purple gas — no liquid in between!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 54, "symbol": "Xe", "name": "Xenon", "atomicMass": 131.29, "category": "noble", "group": 18, "period": 5, "state": "gas", "meltingPoint": -111.75, "boilingPoint": -108.0, "discoveredBy": "William Ramsay", "yearDiscovered": 1898, "electronConfiguration": "2,8,18,18,8", "electronegativity": 2.6, "emoji": "🚗", "uses": ["Car headlights", "Ion engines for spacecraft", "Anaesthetic"], "didYouKnow": "Xenon ion engines power deep-space probes — like a real-life Star Trek thruster!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 55, "symbol": "Cs", "name": "Caesium", "atomicMass": 132.91, "category": "alkali", "group": 1, "period": 6, "state": "solid", "meltingPoint": 28.5, "boilingPoint": 671, "discoveredBy": "Robert Bunsen", "yearDiscovered": 1860, "electronConfiguration": "2,8,18,18,8,1", "electronegativity": 0.79, "emoji": "⏰", "uses": ["Atomic clocks", "Drilling fluids", "Photoelectric cells"], "didYouKnow": "One second is officially defined by 9,192,631,770 vibrations of a caesium atom!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 56, "symbol": "Ba", "name": "Barium", "atomicMass": 137.33, "category": "alkaline", "group": 2, "period": 6, "state": "solid", "meltingPoint": 727, "boilingPoint": 1845, "discoveredBy": "Humphry Davy", "yearDiscovered": 1808, "electronConfiguration": "2,8,18,18,8,2", "electronegativity": 0.89, "emoji": "🟢", "uses": ["Green fireworks", "Medical X-ray drinks", "Drilling muds"], "didYouKnow": "Hospitals make you drink a 'barium meal' so your stomach shows up on X-rays!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 57, "symbol": "La", "name": "Lanthanum", "atomicMass": 138.91, "category": "lanthanide", "group": 3, "period": 6, "state": "solid", "meltingPoint": 920, "boilingPoint": 3464, "discoveredBy": "Carl Gustaf Mosander", "yearDiscovered": 1839, "electronConfiguration": "2,8,18,18,9,2", "electronegativity": 1.1, "emoji": "🎥", "uses": ["Camera lenses", "Hybrid car batteries", "Studio lighting"], "didYouKnow": "Lanthanum gives camera lenses superpowers — sharper photos in low light!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 58, "symbol": "Ce", "name": "Cerium", "atomicMass": 140.12, "category": "lanthanide", "group": null, "period": 6, "state": "solid", "meltingPoint": 795, "boilingPoint": 3443, "discoveredBy": "Jöns Jakob Berzelius", "yearDiscovered": 1803, "electronConfiguration": "2,8,18,19,9,2", "electronegativity": 1.12, "emoji": "🔥", "uses": ["Lighter flints", "Self-cleaning ovens", "Polishing glass"], "didYouKnow": "Cerium is what makes the spark in a cigarette lighter!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 59, "symbol": "Pr", "name": "Praseodymium", "atomicMass": 140.91, "category": "lanthanide", "group": null, "period": 6, "state": "solid", "meltingPoint": 935, "boilingPoint": 3520, "discoveredBy": "Carl Auer von Welsbach", "yearDiscovered": 1885, "electronConfiguration": "2,8,18,21,8,2", "electronegativity": 1.13, "emoji": "🥽", "uses": ["Aircraft engine parts", "Welding goggles", "Powerful magnets"], "didYouKnow": "Praseodymium tints welder's goggles green to block dangerous glare!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 60, "symbol": "Nd", "name": "Neodymium", "atomicMass": 144.24, "category": "lanthanide", "group": null, "period": 6, "state": "solid", "meltingPoint": 1024, "boilingPoint": 3074, "discoveredBy": "Carl Auer von Welsbach", "yearDiscovered": 1885, "electronConfiguration": "2,8,18,22,8,2", "electronegativity": 1.14, "emoji": "🧲", "uses": ["Super-strong magnets", "Headphones", "Wind turbines"], "didYouKnow": "Neodymium magnets are so strong they can break your fingers if they snap together!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 61, "symbol": "Pm", "name": "Promethium", "atomicMass": 145, "category": "lanthanide", "group": null, "period": 6, "state": "solid", "meltingPoint": 1042, "boilingPoint": 3000, "discoveredBy": "Jacob A. Marinsky", "yearDiscovered": 1945, "electronConfiguration": "2,8,18,23,8,2", "electronegativity": 1.13, "emoji": "⏳", "uses": ["Glow-in-the-dark paint", "Pacemaker batteries", "Research"], "didYouKnow": "Promethium is so radioactive it glows in the dark all by itself!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 62, "symbol": "Sm", "name": "Samarium", "atomicMass": 150.36, "category": "lanthanide", "group": null, "period": 6, "state": "solid", "meltingPoint": 1072, "boilingPoint": 1794, "discoveredBy": "Paul Émile Lecoq", "yearDiscovered": 1879, "electronConfiguration": "2,8,18,24,8,2", "electronegativity": 1.17, "emoji": "🚀", "uses": ["Heat-resistant magnets", "Cancer treatment", "Headphones"], "didYouKnow": "Samarium magnets keep working even at 700°C — when iron magnets give up!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 63, "symbol": "Eu", "name": "Europium", "atomicMass": 151.96, "category": "lanthanide", "group": null, "period": 6, "state": "solid", "meltingPoint": 822, "boilingPoint": 1529, "discoveredBy": "Eugène-Anatole Demarçay", "yearDiscovered": 1901, "electronConfiguration": "2,8,18,25,8,2", "electronegativity": 1.2, "emoji": "💶", "uses": ["Anti-counterfeit Euro notes", "Red TV phosphors", "Fluorescent lights"], "didYouKnow": "Euro banknotes glow under UV light thanks to europium — to spot fakes!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 64, "symbol": "Gd", "name": "Gadolinium", "atomicMass": 157.25, "category": "lanthanide", "group": null, "period": 6, "state": "solid", "meltingPoint": 1313, "boilingPoint": 3273, "discoveredBy": "Jean Charles de Marignac", "yearDiscovered": 1880, "electronConfiguration": "2,8,18,25,9,2", "electronegativity": 1.2, "emoji": "🧠", "uses": ["MRI scan dyes", "Microwave equipment", "Nuclear shielding"], "didYouKnow": "Gadolinium injections make brain scans pop with detail in MRI machines!", "ks3Tag": "🧪 Common Lab Element"}, {"atomicNumber": 65, "symbol": "Tb", "name": "Terbium", "atomicMass": 158.93, "category": "lanthanide", "group": null, "period": 6, "state": "solid", "meltingPoint": 1359, "boilingPoint": 3230, "discoveredBy": "Carl Gustaf Mosander", "yearDiscovered": 1843, "electronConfiguration": "2,8,18,27,8,2", "electronegativity": 1.2, "emoji": "💚", "uses": ["Green TV phosphors", "Fluorescent lamps", "Sonar systems"], "didYouKnow": "Terbium glows green when zapped with electrons — that's how old TVs made green!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 66, "symbol": "Dy", "name": "Dysprosium", "atomicMass": 162.5, "category": "lanthanide", "group": null, "period": 6, "state": "solid", "meltingPoint": 1412, "boilingPoint": 2567, "discoveredBy": "Paul Émile Lecoq", "yearDiscovered": 1886, "electronConfiguration": "2,8,18,28,8,2", "electronegativity": 1.22, "emoji": "💡", "uses": ["Hard drive heads", "Laser materials", "Energy-saving lights"], "didYouKnow": "Its name means 'hard to get' in Greek — and it really was!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 67, "symbol": "Ho", "name": "Holmium", "atomicMass": 164.93, "category": "lanthanide", "group": null, "period": 6, "state": "solid", "meltingPoint": 1472, "boilingPoint": 2700, "discoveredBy": "Per Teodor Cleve", "yearDiscovered": 1878, "electronConfiguration": "2,8,18,29,8,2", "electronegativity": 1.23, "emoji": "🧲", "uses": ["Strongest magnets", "Medical lasers", "Nuclear control rods"], "didYouKnow": "Holmium has the strongest magnetic strength of any natural element!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 68, "symbol": "Er", "name": "Erbium", "atomicMass": 167.26, "category": "lanthanide", "group": null, "period": 6, "state": "solid", "meltingPoint": 1529, "boilingPoint": 2868, "discoveredBy": "Carl Gustaf Mosander", "yearDiscovered": 1843, "electronConfiguration": "2,8,18,30,8,2", "electronegativity": 1.24, "emoji": "🌐", "uses": ["Fibre-optic internet", "Pink glass", "Lasers"], "didYouKnow": "The internet runs on light boosted by erbium-doped fibres!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 69, "symbol": "Tm", "name": "Thulium", "atomicMass": 168.93, "category": "lanthanide", "group": null, "period": 6, "state": "solid", "meltingPoint": 1545, "boilingPoint": 1950, "discoveredBy": "Per Teodor Cleve", "yearDiscovered": 1879, "electronConfiguration": "2,8,18,31,8,2", "electronegativity": 1.25, "emoji": "🩻", "uses": ["Portable X-ray machines", "Lasers", "High-temperature superconductors"], "didYouKnow": "Thulium is one of the rarest of all the rare earths — and one of the priciest.", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 70, "symbol": "Yb", "name": "Ytterbium", "atomicMass": 173.05, "category": "lanthanide", "group": null, "period": 6, "state": "solid", "meltingPoint": 824, "boilingPoint": 1196, "discoveredBy": "Jean Charles de Marignac", "yearDiscovered": 1878, "electronConfiguration": "2,8,18,32,8,2", "electronegativity": 1.1, "emoji": "⏰", "uses": ["Atomic clocks", "Stress-sensing materials", "Lasers"], "didYouKnow": "Ytterbium atomic clocks are 100x more accurate than caesium ones!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 71, "symbol": "Lu", "name": "Lutetium", "atomicMass": 174.97, "category": "lanthanide", "group": null, "period": 6, "state": "solid", "meltingPoint": 1663, "boilingPoint": 3402, "discoveredBy": "Carl Auer von Welsbach", "yearDiscovered": 1906, "electronConfiguration": "2,8,18,32,9,2", "electronegativity": 1.27, "emoji": "💥", "uses": ["Petroleum refining catalyst", "PET scanners", "Age-dating rocks"], "didYouKnow": "Lutetium is used to date meteorites — billions of years old!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 72, "symbol": "Hf", "name": "Hafnium", "atomicMass": 178.49, "category": "transition", "group": 4, "period": 6, "state": "solid", "meltingPoint": 2233, "boilingPoint": 4603, "discoveredBy": "Dirk Coster", "yearDiscovered": 1923, "electronConfiguration": "2,8,18,32,10,2", "electronegativity": 1.3, "emoji": "⚛️", "uses": ["Nuclear submarine reactors", "Computer chips", "Plasma cutting"], "didYouKnow": "Hafnium captures neutrons — making it the brain of nuclear reactors.", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 73, "symbol": "Ta", "name": "Tantalum", "atomicMass": 180.95, "category": "transition", "group": 5, "period": 6, "state": "solid", "meltingPoint": 3017, "boilingPoint": 5458, "discoveredBy": "Anders Gustaf Ekeberg", "yearDiscovered": 1802, "electronConfiguration": "2,8,18,32,11,2", "electronegativity": 1.5, "emoji": "📱", "uses": ["Phone capacitors", "Surgical implants", "Camera lenses"], "didYouKnow": "Every smartphone contains tantalum — most mined in central Africa.", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 74, "symbol": "W", "name": "Tungsten", "atomicMass": 183.84, "category": "transition", "group": 6, "period": 6, "state": "solid", "meltingPoint": 3422, "boilingPoint": 5555, "discoveredBy": "Carl Wilhelm Scheele", "yearDiscovered": 1781, "electronConfiguration": "2,8,18,32,12,2", "electronegativity": 2.36, "emoji": "💡", "uses": ["Old light bulb filaments", "Drill bits", "Armour-piercing rounds"], "didYouKnow": "Tungsten has the highest melting point of any metal — over 3,400°C!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 75, "symbol": "Re", "name": "Rhenium", "atomicMass": 186.21, "category": "transition", "group": 7, "period": 6, "state": "solid", "meltingPoint": 3186, "boilingPoint": 5596, "discoveredBy": "Walter Noddack", "yearDiscovered": 1925, "electronConfiguration": "2,8,18,32,13,2", "electronegativity": 1.9, "emoji": "🛩️", "uses": ["Jet engines", "Catalysts for petrol", "X-ray machines"], "didYouKnow": "Rhenium was the last stable element to be discovered on Earth!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 76, "symbol": "Os", "name": "Osmium", "atomicMass": 190.23, "category": "transition", "group": 8, "period": 6, "state": "solid", "meltingPoint": 3033, "boilingPoint": 5012, "discoveredBy": "Smithson Tennant", "yearDiscovered": 1803, "electronConfiguration": "2,8,18,32,14,2", "electronegativity": 2.2, "emoji": "🖋️", "uses": ["Fountain pen tips", "Electrical contacts", "Some surgical implants"], "didYouKnow": "Osmium is the densest natural element — twice as heavy as lead!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 77, "symbol": "Ir", "name": "Iridium", "atomicMass": 192.22, "category": "transition", "group": 9, "period": 6, "state": "solid", "meltingPoint": 2466, "boilingPoint": 4428, "discoveredBy": "Smithson Tennant", "yearDiscovered": 1803, "electronConfiguration": "2,8,18,32,15,2", "electronegativity": 2.2, "emoji": "☄️", "uses": ["Spark plugs", "Pen tips", "Standard kg measurement (was)"], "didYouKnow": "A massive layer of iridium proves an asteroid wiped out the dinosaurs!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 78, "symbol": "Pt", "name": "Platinum", "atomicMass": 195.08, "category": "transition", "group": 10, "period": 6, "state": "solid", "meltingPoint": 1768.3, "boilingPoint": 3825, "discoveredBy": "Antonio de Ulloa", "yearDiscovered": 1735, "electronConfiguration": "2,8,18,32,17,1", "electronegativity": 2.28, "emoji": "💍", "uses": ["Wedding rings", "Catalytic converters", "Lab equipment"], "didYouKnow": "Platinum is rarer than gold — and it's how Olympic winners get one-upped (the Olympic medal of medals).", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 79, "symbol": "Au", "name": "Gold", "atomicMass": 196.97, "category": "transition", "group": 11, "period": 6, "state": "solid", "meltingPoint": 1064.18, "boilingPoint": 2856, "discoveredBy": "Ancient", "yearDiscovered": -6000, "electronConfiguration": "2,8,18,32,18,1", "electronegativity": 2.54, "emoji": "🏆", "uses": ["Jewellery", "Electronics", "Investment bars"], "didYouKnow": "All the gold ever mined would fit in a 22-metre cube!", "ks3Tag": "⚡ Electrical Properties"}, {"atomicNumber": 80, "symbol": "Hg", "name": "Mercury", "atomicMass": 200.59, "category": "transition", "group": 12, "period": 6, "state": "liquid", "meltingPoint": -38.83, "boilingPoint": 356.73, "discoveredBy": "Ancient", "yearDiscovered": -1500, "electronConfiguration": "2,8,18,32,18,2", "electronegativity": 2.0, "emoji": "🌡️", "uses": ["Old thermometers", "Fluorescent lamps", "Dental fillings"], "didYouKnow": "Mercury is the only metal that's liquid at room temperature — and very poisonous!", "ks3Tag": "🧪 Common Lab Element"}, {"atomicNumber": 81, "symbol": "Tl", "name": "Thallium", "atomicMass": 204.38, "category": "post", "group": 13, "period": 6, "state": "solid", "meltingPoint": 304, "boilingPoint": 1473, "discoveredBy": "William Crookes", "yearDiscovered": 1861, "electronConfiguration": "2,8,18,32,18,3", "electronegativity": 1.62, "emoji": "🐀", "uses": ["Rat poison (banned)", "Infrared detectors", "Glass lenses"], "didYouKnow": "Thallium is so toxic it's nicknamed 'the poisoner's poison' — tasteless and invisible.", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 82, "symbol": "Pb", "name": "Lead", "atomicMass": 207.2, "category": "post", "group": 14, "period": 6, "state": "solid", "meltingPoint": 327.46, "boilingPoint": 1749, "discoveredBy": "Ancient", "yearDiscovered": -6500, "electronConfiguration": "2,8,18,32,18,4", "electronegativity": 2.33, "emoji": "🔋", "uses": ["Car batteries", "Radiation shields", "Old paint and pipes"], "didYouKnow": "The Romans sweetened wine with lead — and it may have made some of them mad!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 83, "symbol": "Bi", "name": "Bismuth", "atomicMass": 208.98, "category": "post", "group": 15, "period": 6, "state": "solid", "meltingPoint": 271.4, "boilingPoint": 1564, "discoveredBy": "Claude François Geoffroy", "yearDiscovered": 1753, "electronConfiguration": "2,8,18,32,18,5", "electronegativity": 2.02, "emoji": "🌈", "uses": ["Stomach medicine (Pepto-Bismol)", "Cosmetics", "Lead-free solder"], "didYouKnow": "Bismuth grows rainbow staircase crystals — the most beautiful in the periodic table!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 84, "symbol": "Po", "name": "Polonium", "atomicMass": 209, "category": "post", "group": 16, "period": 6, "state": "solid", "meltingPoint": 254, "boilingPoint": 962, "discoveredBy": "Marie Curie", "yearDiscovered": 1898, "electronConfiguration": "2,8,18,32,18,6", "electronegativity": 2.0, "emoji": "☢️", "uses": ["Anti-static brushes", "Heat sources for satellites", "Research"], "didYouKnow": "Marie Curie named polonium after her homeland Poland — it's 250 BILLION times more toxic than cyanide!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 85, "symbol": "At", "name": "Astatine", "atomicMass": 210, "category": "halogen", "group": 17, "period": 6, "state": "solid", "meltingPoint": 302, "boilingPoint": 337, "discoveredBy": "Dale R. Corson", "yearDiscovered": 1940, "electronConfiguration": "2,8,18,32,18,7", "electronegativity": 2.2, "emoji": "🔍", "uses": ["Cancer research", "Radiotherapy trials", "Scientific study"], "didYouKnow": "At any moment, less than a gram of astatine exists on the entire Earth!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 86, "symbol": "Rn", "name": "Radon", "atomicMass": 222, "category": "noble", "group": 18, "period": 6, "state": "gas", "meltingPoint": -71, "boilingPoint": -61.7, "discoveredBy": "Friedrich Ernst Dorn", "yearDiscovered": 1900, "electronConfiguration": "2,8,18,32,18,8", "electronegativity": 2.2, "emoji": "🏠", "uses": ["Cancer therapy (historic)", "Earthquake prediction research", "Geological studies"], "didYouKnow": "Radon seeps up from rocks under your house — it's the second biggest cause of lung cancer!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 87, "symbol": "Fr", "name": "Francium", "atomicMass": 223, "category": "alkali", "group": 1, "period": 7, "state": "solid", "meltingPoint": 27, "boilingPoint": 677, "discoveredBy": "Marguerite Perey", "yearDiscovered": 1939, "electronConfiguration": "2,8,18,32,18,8,1", "electronegativity": 0.7, "emoji": "💀", "uses": ["Scientific research only", "No commercial uses", "Studied in atom traps"], "didYouKnow": "Francium is so rare and unstable, only about 30 grams exist on Earth at any time!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 88, "symbol": "Ra", "name": "Radium", "atomicMass": 226, "category": "alkaline", "group": 2, "period": 7, "state": "solid", "meltingPoint": 700, "boilingPoint": 1737, "discoveredBy": "Marie Curie", "yearDiscovered": 1898, "electronConfiguration": "2,8,18,32,18,8,2", "electronegativity": 0.9, "emoji": "⏱️", "uses": ["Old glow-in-the-dark watches", "Historic cancer therapy", "Research"], "didYouKnow": "Old watches glowed because of radium paint — workers who painted them got very sick!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 89, "symbol": "Ac", "name": "Actinium", "atomicMass": 227, "category": "actinide", "group": 3, "period": 7, "state": "solid", "meltingPoint": 1050, "boilingPoint": 3200, "discoveredBy": "André-Louis Debierne", "yearDiscovered": 1899, "electronConfiguration": "2,8,18,32,18,9,2", "electronegativity": 1.1, "emoji": "🌟", "uses": ["Targeted cancer therapy", "Neutron source", "Research"], "didYouKnow": "Actinium glows pale blue in the dark — its radioactivity excites the air around it!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 90, "symbol": "Th", "name": "Thorium", "atomicMass": 232.04, "category": "actinide", "group": null, "period": 7, "state": "solid", "meltingPoint": 1750, "boilingPoint": 4788, "discoveredBy": "Jöns Jakob Berzelius", "yearDiscovered": 1829, "electronConfiguration": "2,8,18,32,18,10,2", "electronegativity": 1.3, "emoji": "🔋", "uses": ["Future nuclear fuel", "Old gas lantern mantles", "Aerospace alloys"], "didYouKnow": "Thorium could power cleaner nuclear reactors — and there's enough to last 1000s of years!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 91, "symbol": "Pa", "name": "Protactinium", "atomicMass": 231.04, "category": "actinide", "group": null, "period": 7, "state": "solid", "meltingPoint": 1568, "boilingPoint": 4027, "discoveredBy": "Otto Hahn", "yearDiscovered": 1913, "electronConfiguration": "2,8,18,32,20,9,2", "electronegativity": 1.5, "emoji": "🧪", "uses": ["Scientific research", "Dating ocean sediments", "No commercial use"], "didYouKnow": "Protactinium is one of the rarest and most expensive natural elements!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 92, "symbol": "U", "name": "Uranium", "atomicMass": 238.03, "category": "actinide", "group": null, "period": 7, "state": "solid", "meltingPoint": 1132.2, "boilingPoint": 4131, "discoveredBy": "Martin Heinrich Klaproth", "yearDiscovered": 1789, "electronConfiguration": "2,8,18,32,21,9,2", "electronegativity": 1.38, "emoji": "☢️", "uses": ["Nuclear power stations", "Nuclear weapons", "Glow-in-the-dark glass"], "didYouKnow": "One uranium fuel pellet packs as much energy as a tonne of coal!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 93, "symbol": "Np", "name": "Neptunium", "atomicMass": 237, "category": "actinide", "group": null, "period": 7, "state": "solid", "meltingPoint": 637, "boilingPoint": 4000, "discoveredBy": "Edwin McMillan", "yearDiscovered": 1940, "electronConfiguration": "2,8,18,32,22,9,2", "electronegativity": 1.36, "emoji": "🌌", "uses": ["Neutron detectors", "Plutonium production", "Research"], "didYouKnow": "Named after Neptune — and like the planet, it lies just past 'Uranium'!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 94, "symbol": "Pu", "name": "Plutonium", "atomicMass": 244, "category": "actinide", "group": null, "period": 7, "state": "solid", "meltingPoint": 639.4, "boilingPoint": 3228, "discoveredBy": "Glenn T. Seaborg", "yearDiscovered": 1940, "electronConfiguration": "2,8,18,32,24,8,2", "electronegativity": 1.28, "emoji": "🚀", "uses": ["Nuclear weapons", "Spacecraft power (Mars rovers!)", "Submarine reactors"], "didYouKnow": "NASA's Mars rovers are powered by plutonium for years without sunlight!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 95, "symbol": "Am", "name": "Americium", "atomicMass": 243, "category": "actinide", "group": null, "period": 7, "state": "solid", "meltingPoint": 1176, "boilingPoint": 2011, "discoveredBy": "Glenn T. Seaborg", "yearDiscovered": 1944, "electronConfiguration": "2,8,18,32,25,8,2", "electronegativity": 1.3, "emoji": "🚨", "uses": ["Smoke detectors", "Industrial gauges", "Research"], "didYouKnow": "There's a tiny bit of americium in your smoke alarm — it saves lives every day!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 96, "symbol": "Cm", "name": "Curium", "atomicMass": 247, "category": "actinide", "group": null, "period": 7, "state": "solid", "meltingPoint": 1340, "boilingPoint": 3110, "discoveredBy": "Glenn T. Seaborg", "yearDiscovered": 1944, "electronConfiguration": "2,8,18,32,25,9,2", "electronegativity": 1.3, "emoji": "🛰️", "uses": ["Spacecraft power", "Research", "Heat source"], "didYouKnow": "Named after Marie and Pierre Curie — pioneers of radioactivity.", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 97, "symbol": "Bk", "name": "Berkelium", "atomicMass": 247, "category": "actinide", "group": null, "period": 7, "state": "solid", "meltingPoint": 986, "boilingPoint": 2627, "discoveredBy": "Glenn T. Seaborg", "yearDiscovered": 1949, "electronConfiguration": "2,8,18,32,27,8,2", "electronegativity": 1.3, "emoji": "🔬", "uses": ["Scientific research", "Making heavier elements", "No commercial use"], "didYouKnow": "Berkelium was named after Berkeley, California — where it was discovered!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 98, "symbol": "Cf", "name": "Californium", "atomicMass": 251, "category": "actinide", "group": null, "period": 7, "state": "solid", "meltingPoint": 900, "boilingPoint": 1470, "discoveredBy": "Glenn T. Seaborg", "yearDiscovered": 1950, "electronConfiguration": "2,8,18,32,28,8,2", "electronegativity": 1.3, "emoji": "💰", "uses": ["Cancer treatment", "Detecting gold and oil underground", "Starting nuclear reactors"], "didYouKnow": "One gram of californium costs around £20 million — making it the most expensive element!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 99, "symbol": "Es", "name": "Einsteinium", "atomicMass": 252, "category": "actinide", "group": null, "period": 7, "state": "solid", "meltingPoint": 860, "boilingPoint": 996, "discoveredBy": "Albert Ghiorso", "yearDiscovered": 1952, "electronConfiguration": "2,8,18,32,29,8,2", "electronegativity": 1.3, "emoji": "🌠", "uses": ["Scientific research only", "Heavy element creation", "No practical uses"], "didYouKnow": "Einsteinium was discovered in the radioactive dust of the first H-bomb test!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 100, "symbol": "Fm", "name": "Fermium", "atomicMass": 257, "category": "actinide", "group": null, "period": 7, "state": "solid", "meltingPoint": 1527, "boilingPoint": null, "discoveredBy": "Albert Ghiorso", "yearDiscovered": 1952, "electronConfiguration": "2,8,18,32,30,8,2", "electronegativity": 1.3, "emoji": "💥", "uses": ["Scientific research", "Studying nuclear forces", "No commercial use"], "didYouKnow": "Fermium has only been made in tiny amounts — never enough to even see!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 101, "symbol": "Md", "name": "Mendelevium", "atomicMass": 258, "category": "actinide", "group": null, "period": 7, "state": "solid", "meltingPoint": 827, "boilingPoint": null, "discoveredBy": "Albert Ghiorso", "yearDiscovered": 1955, "electronConfiguration": "2,8,18,32,31,8,2", "electronegativity": 1.3, "emoji": "📜", "uses": ["Scientific research only", "No commercial use", "Studied at the atomic level"], "didYouKnow": "Named after Mendeleev, the man who created the periodic table itself!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 102, "symbol": "No", "name": "Nobelium", "atomicMass": 259, "category": "actinide", "group": null, "period": 7, "state": "solid", "meltingPoint": 827, "boilingPoint": null, "discoveredBy": "Lawrence Berkeley Lab", "yearDiscovered": 1966, "electronConfiguration": "2,8,18,32,32,8,2", "electronegativity": 1.3, "emoji": "🏅", "uses": ["Scientific research only", "No commercial use", "Atom-by-atom study"], "didYouKnow": "Named after Alfred Nobel — inventor of dynamite and the Nobel Prizes!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 103, "symbol": "Lr", "name": "Lawrencium", "atomicMass": 266, "category": "actinide", "group": null, "period": 7, "state": "solid", "meltingPoint": 1627, "boilingPoint": null, "discoveredBy": "Albert Ghiorso", "yearDiscovered": 1961, "electronConfiguration": "2,8,18,32,32,8,3", "electronegativity": 1.3, "emoji": "⚡", "uses": ["Scientific research only", "No practical uses", "Particle accelerators"], "didYouKnow": "Lawrencium atoms only stick around for a few hours before decaying!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 104, "symbol": "Rf", "name": "Rutherfordium", "atomicMass": 267, "category": "transition", "group": 4, "period": 7, "state": "solid", "meltingPoint": null, "boilingPoint": null, "discoveredBy": "Joint Institute / LBL", "yearDiscovered": 1964, "electronConfiguration": "2,8,18,32,32,10,2", "electronegativity": null, "emoji": "⚛️", "uses": ["Scientific research only", "No practical uses", "Atom-at-a-time chemistry"], "didYouKnow": "Only a few atoms of rutherfordium have ever been made!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 105, "symbol": "Db", "name": "Dubnium", "atomicMass": 268, "category": "transition", "group": 5, "period": 7, "state": "solid", "meltingPoint": null, "boilingPoint": null, "discoveredBy": "Joint Institute / LBL", "yearDiscovered": 1968, "electronConfiguration": "2,8,18,32,32,11,2", "electronegativity": null, "emoji": "🧬", "uses": ["Scientific research only", "No practical uses", "Heavy element studies"], "didYouKnow": "Named after Dubna, Russia — where heavy elements are made.", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 106, "symbol": "Sg", "name": "Seaborgium", "atomicMass": 269, "category": "transition", "group": 6, "period": 7, "state": "solid", "meltingPoint": null, "boilingPoint": null, "discoveredBy": "Albert Ghiorso", "yearDiscovered": 1974, "electronConfiguration": "2,8,18,32,32,12,2", "electronegativity": null, "emoji": "👨‍🔬", "uses": ["Scientific research only", "No commercial use", "Particle physics"], "didYouKnow": "Seaborgium was named after a living scientist — Glenn Seaborg — a first!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 107, "symbol": "Bh", "name": "Bohrium", "atomicMass": 270, "category": "transition", "group": 7, "period": 7, "state": "solid", "meltingPoint": null, "boilingPoint": null, "discoveredBy": "Peter Armbruster", "yearDiscovered": 1981, "electronConfiguration": "2,8,18,32,32,13,2", "electronegativity": null, "emoji": "🌀", "uses": ["Scientific research only", "No practical uses", "Atomic studies"], "didYouKnow": "Bohrium is named after Niels Bohr, who figured out atomic structure.", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 108, "symbol": "Hs", "name": "Hassium", "atomicMass": 269, "category": "transition", "group": 8, "period": 7, "state": "solid", "meltingPoint": null, "boilingPoint": null, "discoveredBy": "Peter Armbruster", "yearDiscovered": 1984, "electronConfiguration": "2,8,18,32,32,14,2", "electronegativity": null, "emoji": "🇩🇪", "uses": ["Scientific research only", "No practical uses", "Heavy element experiments"], "didYouKnow": "Hassium is named after Hesse, the German state where it was first made.", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 109, "symbol": "Mt", "name": "Meitnerium", "atomicMass": 278, "category": "transition", "group": 9, "period": 7, "state": "solid", "meltingPoint": null, "boilingPoint": null, "discoveredBy": "Peter Armbruster", "yearDiscovered": 1982, "electronConfiguration": "2,8,18,32,32,15,2", "electronegativity": null, "emoji": "👩‍🔬", "uses": ["Scientific research only", "No practical uses", "Particle accelerators"], "didYouKnow": "Named after Lise Meitner, who discovered nuclear fission — but didn't get the Nobel.", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 110, "symbol": "Ds", "name": "Darmstadtium", "atomicMass": 281, "category": "transition", "group": 10, "period": 7, "state": "solid", "meltingPoint": null, "boilingPoint": null, "discoveredBy": "Peter Armbruster", "yearDiscovered": 1994, "electronConfiguration": "2,8,18,32,32,16,2", "electronegativity": null, "emoji": "🔬", "uses": ["Scientific research only", "No practical uses", "Atom-at-a-time chemistry"], "didYouKnow": "Only a handful of atoms of darmstadtium have ever existed!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 111, "symbol": "Rg", "name": "Roentgenium", "atomicMass": 282, "category": "transition", "group": 11, "period": 7, "state": "solid", "meltingPoint": null, "boilingPoint": null, "discoveredBy": "Peter Armbruster", "yearDiscovered": 1994, "electronConfiguration": "2,8,18,32,32,17,2", "electronegativity": null, "emoji": "🩻", "uses": ["Scientific research only", "No practical uses", "Heavy element research"], "didYouKnow": "Named after Wilhelm Röntgen — the discoverer of X-rays!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 112, "symbol": "Cn", "name": "Copernicium", "atomicMass": 285, "category": "transition", "group": 12, "period": 7, "state": "liquid", "meltingPoint": null, "boilingPoint": null, "discoveredBy": "GSI", "yearDiscovered": 1996, "electronConfiguration": "2,8,18,32,32,18,2", "electronegativity": null, "emoji": "🌍", "uses": ["Scientific research only", "No practical uses", "Particle physics"], "didYouKnow": "Copernicium might actually be a liquid at room temperature — like mercury!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 113, "symbol": "Nh", "name": "Nihonium", "atomicMass": 286, "category": "post", "group": 13, "period": 7, "state": "solid", "meltingPoint": null, "boilingPoint": null, "discoveredBy": "RIKEN", "yearDiscovered": 2004, "electronConfiguration": "2,8,18,32,32,18,3", "electronegativity": null, "emoji": "🇯🇵", "uses": ["Scientific research only", "No practical uses", "Atom-at-a-time studies"], "didYouKnow": "Nihonium was the first element discovered in Asia — 'Nihon' means Japan!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 114, "symbol": "Fl", "name": "Flerovium", "atomicMass": 289, "category": "post", "group": 14, "period": 7, "state": "solid", "meltingPoint": null, "boilingPoint": null, "discoveredBy": "JINR / LLNL", "yearDiscovered": 1998, "electronConfiguration": "2,8,18,32,32,18,4", "electronegativity": null, "emoji": "🇷🇺", "uses": ["Scientific research only", "No practical uses", "Particle physics"], "didYouKnow": "Flerovium might behave like a noble gas, even though it's a metal!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 115, "symbol": "Mc", "name": "Moscovium", "atomicMass": 290, "category": "post", "group": 15, "period": 7, "state": "solid", "meltingPoint": null, "boilingPoint": null, "discoveredBy": "JINR / LLNL", "yearDiscovered": 2003, "electronConfiguration": "2,8,18,32,32,18,5", "electronegativity": null, "emoji": "🛸", "uses": ["Scientific research only", "No practical uses", "Heavy element creation"], "didYouKnow": "Moscovium is at the centre of internet conspiracy theories about UFO fuel!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 116, "symbol": "Lv", "name": "Livermorium", "atomicMass": 293, "category": "post", "group": 16, "period": 7, "state": "solid", "meltingPoint": null, "boilingPoint": null, "discoveredBy": "JINR / LLNL", "yearDiscovered": 2000, "electronConfiguration": "2,8,18,32,32,18,6", "electronegativity": null, "emoji": "⚛️", "uses": ["Scientific research only", "No practical uses", "Atomic studies"], "didYouKnow": "Livermorium atoms fall apart in milliseconds — blink and you'll miss them.", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 117, "symbol": "Ts", "name": "Tennessine", "atomicMass": 294, "category": "halogen", "group": 17, "period": 7, "state": "solid", "meltingPoint": null, "boilingPoint": null, "discoveredBy": "JINR / ORNL", "yearDiscovered": 2010, "electronConfiguration": "2,8,18,32,32,18,7", "electronegativity": null, "emoji": "🧪", "uses": ["Scientific research only", "No practical uses", "Particle accelerators"], "didYouKnow": "Tennessine fills the bottom of the halogens column — but might not even be a halogen!", "ks3Tag": "🔬 Reactions & Compounds"}, {"atomicNumber": 118, "symbol": "Og", "name": "Oganesson", "atomicMass": 294, "category": "noble", "group": 18, "period": 7, "state": "gas", "meltingPoint": null, "boilingPoint": null, "discoveredBy": "JINR / LLNL", "yearDiscovered": 2002, "electronConfiguration": "2,8,18,32,32,18,8", "electronegativity": null, "emoji": "👴", "uses": ["Scientific research only", "No practical uses", "Heavy element experiments"], "didYouKnow": "Only 5 atoms of oganesson have ever been made — and it might actually be a solid, not a gas!", "ks3Tag": "🔬 Reactions & Compounds"}];
+const CATS = [
+  ["alkali","Alkali Metals"],["alkaline","Alkaline Earth"],["transition","Transition Metals"],
+  ["post","Post-Transition"],["metalloid","Metalloids"],["nonmetal","Nonmetals"],
+  ["halogen","Halogens"],["noble","Noble Gases"],["lanthanide","Lanthanides"],["actinide","Actinides"]
+];
+const CAT_LABEL = Object.fromEntries(CATS);
+
+/* ---- Starfield ---- */
+(function(){
+  const c=document.getElementById('starfield'),x=c.getContext('2d');
+  let stars=[],w,h;
+  function r(){w=c.width=innerWidth;h=c.height=innerHeight;
+    stars=Array.from({length:160},()=>({x:Math.random()*w,y:Math.random()*h,z:Math.random()*1.6+.2,s:Math.random()*1.4+.3}));}
+  r();addEventListener('resize',r);
+  function loop(){x.clearRect(0,0,w,h);
+    for(const s of stars){s.y+=s.z*.18;if(s.y>h)s.y=0;
+      x.globalAlpha=.4+s.z*.4;x.fillStyle="#cfd6ff";x.beginPath();x.arc(s.x,s.y,s.s,0,7);x.fill();}
+    requestAnimationFrame(loop);}loop();
+})();
+
+/* ---- Render table ---- */
+const main=document.getElementById('main'),lan=document.getElementById('lan');
+const cells=new Map();
+function placeCell(el,idx){
+  let col,row;
+  if(el.category==='lanthanide' && el.atomicNumber>=58){col=el.atomicNumber-57+2;row=1;}
+  else if(el.category==='actinide' && el.atomicNumber>=90){col=el.atomicNumber-89+2;row=2;}
+  else {col=el.group;row=el.period;}
+  const c=document.createElement('button');
+  c.className='cell cat-'+el.category;
+  c.style.gridColumn=col;c.style.gridRow=row;
+  c.style.animationDelay=(idx*12)+'ms';
+  c.dataset.z=el.atomicNumber;
+  c.innerHTML=`<div class="num">${el.atomicNumber}</div>
+    <div class="sym">${el.symbol}</div>
+    <div class="name">${el.name}</div>
+    <div class="mass">${(+el.atomicMass).toFixed(2)}</div>
+    <div class="stateIcon">${stateIcon(el.state)}</div>`;
+  c.addEventListener('click',()=>openCard(el));
+  cells.set(el.atomicNumber,c);
+  return c;
+}
+function stateIcon(s){return s==='solid'?'🧊':s==='liquid'?'💧':s==='gas'?'💨':''}
+ELEMENTS.forEach((el,i)=>{
+  const c=placeCell(el,i);
+  if(el.category==='lanthanide' && el.atomicNumber>=58) lan.appendChild(c);
+  else if(el.category==='actinide' && el.atomicNumber>=90) lan.appendChild(c);
+  else main.appendChild(c);
+});
+// placeholders for La/Ac in main grid
+function ph(text,col,row){const d=document.createElement('div');d.className='cell';d.style.gridColumn=col;d.style.gridRow=row;d.style.opacity=.4;d.style.cursor='default';d.style.borderStyle='dashed';d.innerHTML=`<div class="sym" style="font-size:11px">${text}</div>`;main.appendChild(d);}
+ph('57-71',3,6);ph('89-103',3,7);
+
+/* ---- Categories ---- */
+const catWrap=document.getElementById('cats');
+const allBtn=document.createElement('button');allBtn.className='cat-btn active';allBtn.style.setProperty('--cc','#fff');allBtn.style.color='#fff';allBtn.style.borderColor='#fff';allBtn.textContent='All';catWrap.appendChild(allBtn);
+const catState=new Set();
+CATS.forEach(([k,n])=>{
+  const b=document.createElement('button');b.className='cat-btn';
+  b.style.setProperty('--cc','var(--c-'+k+')');b.textContent=n;b.dataset.cat=k;
+  b.addEventListener('click',()=>{
+    if(catState.has(k))catState.delete(k);else catState.add(k);
+    b.classList.toggle('active');allBtn.classList.toggle('active',catState.size===0);
+    applyFilters();
+  });
+  catWrap.appendChild(b);
+});
+allBtn.addEventListener('click',()=>{catState.clear();document.querySelectorAll('.cat-btn').forEach(b=>b.classList.remove('active'));allBtn.classList.add('active');applyFilters();});
+
+/* ---- State filter ---- */
+let stateFilter=null;
+document.querySelectorAll('[data-state]').forEach(b=>{
+  b.addEventListener('click',()=>{
+    if(stateFilter===b.dataset.state){stateFilter=null;b.classList.remove('active');document.body.classList.remove('show-state');}
+    else{document.querySelectorAll('[data-state]').forEach(x=>x.classList.remove('active'));b.classList.add('active');stateFilter=b.dataset.state;document.body.classList.add('show-state');}
+    applyFilters();
+  });
+});
+
+/* ---- Search ---- */
+const search=document.getElementById('search');
+search.addEventListener('input',()=>{
+  const q=search.value.trim().toLowerCase();
+  cells.forEach(c=>c.classList.remove('match'));
+  if(!q){applyFilters();return;}
+  const hits=ELEMENTS.filter(e=>e.name.toLowerCase().includes(q)||e.symbol.toLowerCase()===q||String(e.atomicNumber)===q||e.symbol.toLowerCase().startsWith(q));
+  cells.forEach((c,z)=>{const hit=hits.some(h=>h.atomicNumber===z);c.classList.toggle('dim',!hit);if(hit)c.classList.add('match');});
+  if(hits.length===1){setTimeout(()=>openCard(hits[0]),250);}
+});
+
+function applyFilters(){
+  cells.forEach((c,z)=>{
+    const el=ELEMENTS.find(e=>e.atomicNumber===z);
+    let show=true;
+    if(catState.size>0 && !catState.has(el.category))show=false;
+    if(stateFilter && el.state!==stateFilter)show=false;
+    c.classList.toggle('dim',!show);
+  });
+}
+
+/* ---- Heatmap ---- */
+const heatBtn=document.getElementById('heatBtn'),heatProp=document.getElementById('heatProp'),legendWrap=document.getElementById('legendWrap');
+heatBtn.addEventListener('click',()=>{
+  document.body.classList.toggle('heatmap');
+  const on=document.body.classList.contains('heatmap');
+  heatBtn.classList.toggle('active',on);heatProp.style.display=on?'inline-block':'none';legendWrap.style.display=on?'block':'none';
+  if(on)applyHeat();else cells.forEach(c=>c.style.removeProperty('--heat'));
+});
+heatProp.addEventListener('change',applyHeat);
+function applyHeat(){
+  const k=heatProp.value;
+  const vals=ELEMENTS.map(e=>e[k]).filter(v=>typeof v==='number');
+  const mn=Math.min(...vals),mx=Math.max(...vals);
+  cells.forEach((c,z)=>{
+    const el=ELEMENTS.find(e=>e.atomicNumber===z);const v=el[k];
+    if(typeof v!=='number'){c.style.setProperty('--heat','rgba(80,80,100,.2)');return;}
+    const t=(v-mn)/(mx-mn);
+    const hue=240-t*240;
+    c.style.setProperty('--heat',`hsla(${hue},80%,${30+t*20}%,.85)`);
+  });
+}
+
+/* ---- Flashcard ---- */
+const card=document.getElementById('card'),scrim=document.getElementById('scrim');
+let currentEl=null,quizMode=false,quizHidden=false;
+function openCard(el,opts={}){
+  currentEl=el;quizHidden=!!opts.hide;
+  card.className='card cat-'+el.category+(quizHidden?' hide-id':'');
+  card.innerHTML=renderCard(el);
+  card.querySelector('.close').addEventListener('click',closeCard);
+  const fav=card.querySelector('.fav');
+  if(fav){fav.addEventListener('click',()=>toggleFav(el.atomicNumber,fav));}
+  requestAnimationFrame(()=>{card.classList.add('open');scrim.classList.add('open');});
+  card.setAttribute('aria-hidden','false');
+  pop();
+}
+function closeCard(){card.classList.remove('open');scrim.classList.remove('open');card.setAttribute('aria-hidden','true');}
+scrim.addEventListener('click',closeCard);
+addEventListener('keydown',e=>{if(e.key==='Escape')closeCard();});
+
+function renderCard(el){
+  const fmt=v=>v==null?'—':v;
+  const favs=getFavs();const isFav=favs.includes(el.atomicNumber);
+  const shells=el.electronConfiguration.split(',').map(n=>+n.trim()).filter(Boolean);
+  return `
+  <div class="card-head" style="--cc:var(--c-${el.category})">
+    <div class="head-emoji">${el.emoji||'🧪'}</div>
+    <button class="fav ${isFav?'on':''}" title="Favourite" style="top:18px;right:54px">★</button>
+    <button class="close" aria-label="Close">×</button>
+    <div class="big">
+      <div class="symbol">${el.symbol}</div>
+      <div>
+        <div class="num">#${el.atomicNumber}</div>
+        <div class="nm">${el.name}</div>
+        <div class="badge">${CAT_LABEL[el.category]||el.category}</div>
+      </div>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="shell-wrap">${shellSvg(shells,el.category)}</div>
+    <div class="facts">
+      <div class="fact"><div class="l">Atomic Number</div><div class="v">${el.atomicNumber}</div></div>
+      <div class="fact"><div class="l">Atomic Mass</div><div class="v">${(+el.atomicMass).toFixed(3)}</div></div>
+      <div class="fact"><div class="l">State (room temp)</div><div class="v">${stateIcon(el.state)} ${el.state}</div></div>
+      <div class="fact"><div class="l">Electronegativity</div><div class="v">${fmt(el.electronegativity)}</div></div>
+      <div class="fact"><div class="l">Melting Point</div><div class="v">${fmt(el.meltingPoint)}${el.meltingPoint!=null?'°C':''}</div></div>
+      <div class="fact"><div class="l">Boiling Point</div><div class="v">${fmt(el.boilingPoint)}${el.boilingPoint!=null?'°C':''}</div></div>
+      <div class="fact" style="grid-column:span 2"><div class="l">Electron Config</div><div class="v">${el.electronConfiguration}</div></div>
+      <div class="fact" style="grid-column:span 2"><div class="l">Discovered</div><div class="v">${el.discoveredBy}, ${el.yearDiscovered<0?Math.abs(el.yearDiscovered)+' BCE':el.yearDiscovered}</div></div>
+    </div>
+    <div class="section">
+      <h3>Common Uses</h3>
+      <ul class="uses">${el.uses.map(u=>`<li>${u}</li>`).join('')}</ul>
+    </div>
+    <div class="section">
+      <h3>Did You Know?</h3>
+      <div class="dyk"><strong>Whoa!</strong> ${el.didYouKnow}</div>
+    </div>
+    <div class="ks3">${el.ks3Tag}</div>
+  </div>`;
+}
+function shellSvg(shells,cat){
+  const max=Math.min(shells.length,7);
+  let g='';
+  for(let i=0;i<max;i++){
+    const r=20+i*12;const n=Math.min(shells[i],14);const dur=6+i*1.4;
+    let es='';
+    for(let k=0;k<n;k++){const a=(k/n)*Math.PI*2;const x=100+Math.cos(a)*r;const y=100+Math.sin(a)*r;
+      es+=`<circle class="electron" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.2"/>`;}
+    g+=`<circle class="orbit" cx="100" cy="100" r="${r}"/><g class="shell" style="--d:${dur}s">${es}</g>`;
+  }
+  return `<svg class="shells" viewBox="0 0 200 200" style="--cc:var(--c-${cat})">${g}<circle class="nucleus" cx="100" cy="100" r="8"/></svg>`;
+}
+
+/* ---- Favourites ---- */
+function getFavs(){try{return JSON.parse(localStorage.getItem('favs')||'[]')}catch{return[]}}
+function setFavs(a){localStorage.setItem('favs',JSON.stringify(a))}
+function toggleFav(z,btn){const f=getFavs();const i=f.indexOf(z);if(i>=0)f.splice(i,1);else f.push(z);setFavs(f);btn.classList.toggle('on');}
+document.getElementById('favBtn').addEventListener('click',()=>{
+  const f=getFavs();
+  if(!f.length){alert("No favourites yet — click the ★ on any element card!");return;}
+  cells.forEach((c,z)=>c.classList.toggle('dim',!f.includes(z)));
+});
+
+/* ---- Reset ---- */
+document.getElementById('resetBtn').addEventListener('click',()=>{
+  catState.clear();stateFilter=null;search.value='';
+  document.querySelectorAll('.cat-btn,.btn').forEach(b=>b.classList.remove('active'));
+  allBtn.classList.add('active');
+  document.body.classList.remove('show-state','heatmap','quiz');
+  heatProp.style.display='none';legendWrap.style.display='none';
+  cells.forEach(c=>{c.classList.remove('dim','match');c.style.removeProperty('--heat')});
+});
+
+/* ---- Quiz mode ---- */
+const qBtn=document.getElementById('quizBtn');
+qBtn.addEventListener('click',()=>{document.body.classList.add('quiz');quizMode=true;qRight=0;qWrong=0;qTotal=0;updateScore();nextQ();});
+let qRight=0,qWrong=0,qTotal=0;
+function updateScore(){document.getElementById('qRight').textContent=qRight;document.getElementById('qWrong').textContent=qWrong;document.getElementById('qTotal').textContent=qTotal;}
+function nextQ(){const e=ELEMENTS[Math.floor(Math.random()*ELEMENTS.length)];openCard(e,{hide:true});qTotal++;updateScore();}
+document.getElementById('qReveal').addEventListener('click',()=>card.classList.add('revealed'));
+document.getElementById('qNext').addEventListener('click',nextQ);
+document.getElementById('qYes').addEventListener('click',()=>{qRight++;updateScore();nextQ();});
+document.getElementById('qNo').addEventListener('click',()=>{qWrong++;updateScore();nextQ();});
+document.getElementById('qExit').addEventListener('click',()=>{document.body.classList.remove('quiz');quizMode=false;closeCard();});
+
+/* ---- Sound ---- */
+let actx;
+function pop(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+  const o=actx.createOscillator(),g=actx.createGain();
+  o.type='sine';o.frequency.setValueAtTime(520,actx.currentTime);o.frequency.exponentialRampToValueAtTime(180,actx.currentTime+.18);
+  g.gain.setValueAtTime(.18,actx.currentTime);g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+.2);
+  o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.22);
+}catch(e){}}
+</script>
+</body>
+</html>
